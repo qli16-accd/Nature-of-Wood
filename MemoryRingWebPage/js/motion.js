@@ -7,6 +7,10 @@
   const cursorTimers = new WeakMap();
   const pointerPresence = new WeakMap();
   const groupContacts = new WeakMap();
+  const previewVisibility = new WeakMap();
+  const previewObserver = 'IntersectionObserver' in window
+    ? new IntersectionObserver((entries) => entries.forEach((entry) => previewVisibility.set(entry.target, entry.isIntersecting)))
+    : null;
   let broadcaster = null;
   let frameHandle = 0;
   let drag = emptyDrag();
@@ -189,7 +193,7 @@
     item.text.setAttribute('data-flow-phase', phase.toFixed(8));
   }
 
-  function updateFlow(item, settings, wallTime, flowClock) {
+  function updateFlow(item, settings, wallTime, flowClock, paint) {
     if (!item.flowGlyphs || !item.flowLoopLength) return;
     const state = flowStateFor(item, flowClock);
     const playing = settings.autoTextFlowEnabled
@@ -203,7 +207,7 @@
       state.phase = positiveModulo(state.phase + distance / Math.max(1, item.flowLoopLength), 1);
     }
     state.clock = flowClock;
-    if (item.lastFlowPhase !== state.phase || item.lastFlowGeometry !== item.flowGeometry) {
+    if (item.lastFlowPhase === undefined || item.lastFlowGeometry !== item.flowGeometry || (paint && item.lastFlowPhase !== state.phase)) {
       positionFlowGlyphs(item, state.phase);
       item.lastFlowPhase = state.phase;
       item.lastFlowGeometry = item.flowGeometry;
@@ -214,8 +218,13 @@
     const settings = scene.state.settings;
     const motionClock = clock(settings, wallTime);
     const pointerMoving = settings.pointerInteractionEnabled && (drag.active || hover.active || Math.abs(drag.current) > .005 || Math.abs(hover.current) > .005);
-    const shapeDue = !backgroundTick || pointerMoving || wallTime >= (scene.nextShapeAt || 0);
-    if (shapeDue) scene.nextShapeAt = wallTime + 83;
+    const shapeDue = !backgroundTick || (motionClock !== scene.lastShapeClock && (pointerMoving || wallTime >= (scene.nextShapeAt || 0)));
+    if (shapeDue) {
+      scene.nextShapeAt = wallTime + 83;
+      scene.lastShapeClock = motionClock;
+    }
+    const flowDue = !backgroundTick || wallTime >= (scene.nextFlowAt || 0);
+    if (flowDue) scene.nextFlowAt = wallTime + (scene.admin ? 100 : 66);
     if (shapeDue && settings.groupInteractionEnabled) updateGroupContacts(scene, motionClock);
     else if (!settings.groupInteractionEnabled) scene.groupInteractions = null;
 
@@ -253,15 +262,26 @@
       if (item.revealPath) item.revealPath.setAttribute('d', geometry.d);
       }
 
-      if (item.flowGlyphs) updateFlow(item, groupSettings, wallTime, flowClock);
+      if (item.flowGlyphs) updateFlow(item, groupSettings, wallTime, flowClock, flowDue);
     });
+  }
+
+  function sceneVisible(scene) {
+    if (!scene.canvas.isConnected || document.hidden) return false;
+    if (scene.previewDetails && !scene.previewDetails.open) return false;
+    if (scene.admin && previewVisibility.get(scene.canvas) === false) return false;
+    if (scene.projectionView && !document.body.classList.contains('projection-mode')) return false;
+    return true;
   }
 
   function step(wallTime, visibleOnly) {
     const activeScenes = [];
     scenes.forEach((scene, canvas) => {
-      if (!canvas.isConnected) scenes.delete(canvas);
-      else if (!visibleOnly || canvas.getClientRects().length) activeScenes.push(scene);
+      if (!canvas.isConnected) {
+        scenes.delete(canvas);
+        if (previewObserver && scene.admin) previewObserver.unobserve(canvas);
+      }
+      else if (!visibleOnly || sceneVisible(scene)) activeScenes.push(scene);
     });
     if (!activeScenes.length) return;
     const reference = activeScenes[0];
@@ -507,7 +527,10 @@
     scene.canvas = canvas;
     scene.surface = layer.surface;
     scene.cursor = layer.cursor;
+    scene.previewDetails = canvas.closest('details');
+    scene.projectionView = canvas.closest('.projection-view');
     scenes.set(canvas, scene);
+    if (scene.admin && previewObserver) previewObserver.observe(canvas);
     scene.groupLayouts.forEach((group) => {
       group.outerItem = scene.items.filter((item) => item.groupId === group.id).slice(-1)[0] || null;
     });

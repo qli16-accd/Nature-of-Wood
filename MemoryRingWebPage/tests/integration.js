@@ -75,6 +75,12 @@
     const initialNewPhase = Number(projectedText.dataset.flowPhase);
     projection.defaultView.MemoryMotion.step(projection.defaultView.MemoryMotion.now() + 750);
     check('First memory flows clockwise during reveal without an Apply to all action', saved.stories[0].flow.enabled && saved.stories[0].flow.direction === 'clockwise' && saved.stories[0].flow.speed === .5 && saved.settings.autoTextFlowEnabled && Number(projectedText.dataset.flowPhase) !== initialNewPhase);
+    const hiddenPreviewGlyph = control.querySelector('#adminCanvas .flow-glyph');
+    const hiddenPreviewObserver = new MutationObserver(() => {});
+    hiddenPreviewObserver.observe(hiddenPreviewGlyph, { attributes: true, attributeFilter: ['transform'] });
+    control.defaultView.MemoryMotion.step(control.defaultView.MemoryMotion.now() + 900, true);
+    check('Collapsed administrator preview skips flow glyph updates', !control.querySelector('.admin-disclosure').open && hiddenPreviewObserver.takeRecords().length === 0);
+    hiddenPreviewObserver.disconnect();
     check('Subtle automatic motion uses conservative defaults', saved.settings.autoMotionEnabled && saved.settings.motionAmplitude === 0.5 && saved.settings.motionPeriod === 16);
     check('Expanded interaction defaults are available', saved.settings.dragStrength === 5 && saved.settings.returnTime === 8 && saved.settings.hoverStrength === 1 && saved.settings.cursorSize === 24);
     check('Expensive group and pointer interactions default off', !saved.settings.groupInteractionEnabled && !saved.settings.pointerInteractionEnabled);
@@ -87,6 +93,17 @@
       `${currentMovingPath === movingPath}/${currentProjectedText === projectedText}/${currentMovingPath.getAttribute('d') === initialMotionPath}`);
     change(control.querySelector('[data-global-setting="autoMotionEnabled"]'), false);
     await sleep(170);
+    const pacedGlyph = projection.querySelector('.flow-glyph');
+    const paceClock = projection.defaultView.MemoryMotion.now() + 1500;
+    projection.defaultView.MemoryMotion.step(paceClock);
+    const glyphObserver = new MutationObserver(() => {});
+    glyphObserver.observe(pacedGlyph, { attributes: true, attributeFilter: ['transform'] });
+    projection.defaultView.MemoryMotion.step(paceClock + 33, true);
+    const skippedFlowFrame = glyphObserver.takeRecords().length === 0;
+    projection.defaultView.MemoryMotion.step(paceClock + 100, true);
+    const paintedFlowFrame = glyphObserver.takeRecords().length > 0;
+    glyphObserver.disconnect();
+    check('Automatic playback skips intermediate glyph DOM writes while retaining motion', skippedFlowFrame && paintedFlowFrame);
     const quietPath = projection.querySelector('.ring-guide');
     const quietObserver = new MutationObserver(() => {});
     quietObserver.observe(quietPath, { attributes: true, attributeFilter: ['d'] });
@@ -226,7 +243,7 @@
 
     const contourBeforeFlowOff = projection.querySelector('.ring-guide').getAttribute('d');
     change(control.querySelector('[data-global-setting="autoTextFlowEnabled"]'), false);
-    await sleep(120);
+    await sleep(300);
     const stoppedFlow = projection.querySelector('.ring-text[data-story-id="' + saved.stories[0].id + '"]').dataset.flowPhase;
     projection.defaultView.MemoryMotion.step(projection.defaultView.MemoryMotion.now() + 1000);
     const stoppedFlowAfterStep = projection.querySelector('.ring-text[data-story-id="' + saved.stories[0].id + '"]').dataset.flowPhase;

@@ -1,5 +1,11 @@
 # Memory Rings
 
+## Performance with several moving groups
+
+The animation loop keeps text layout and path measurements cached. Flow phases advance on the shared clock, while SVG glyph positions are painted at a capped cadence. Offscreen or collapsed administrator previews are skipped; the projection remains independent. Contour deformation is recalculated separately, so turning off **Automatic undulation**, **Mouse ripple & local drag**, or **Group interaction** stops that work while text can continue to flow.
+
+For a busy projection, first keep only the required archived groups visible and close the administrator preview. If motion is still uneven, switch off undulation in **Motion / 動き** while leaving **Automatic text flow** on. A large number of visible characters still costs browser rendering time; test on the actual projector before deciding whether a faster computer is needed.
+
 ## New memory text flow
 
 Audience submissions now start clockwise text flow automatically, using the current group's **Unified speed** (0.5 char/s if a saved value is zero). Flow begins during the new ring's reveal animation. A long memory's continuation rings share its original story's flow settings. Adding another memory leaves existing rings' direction, speed, on/off choice, and loop phase intact. The **Apply to all rings** action remains available for deliberate changes to older rings; the former **Use for new rings** button is no longer needed. Archiving and starting a new group retains the same automatic behavior for new submissions.
